@@ -3,43 +3,119 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ESP32 MQTT Dashboard</title>
+    <title>ESP32 MQTT Servo Dashboard</title>
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
     <div class="container">
-        <h1>🌐 ESP32 MQTT Dashboard</h1>
+        <h1>🎛️ ESP32 MQTT Servo Dashboard</h1>
         
-        <div class="card">
-            <h2>📡 Received Messages</h2>
-            <div id="messages">
-                <p class="no-data">Waiting for ESP32 data...</p>
+        <div class="dashboard-grid">
+            <!-- Servo Control Section -->
+            <div class="card servo-card">
+                <h2>🎚️ Servo Motor Control</h2>
+                <div class="servo-control">
+                    <div class="circular-slider">
+                        <svg viewBox="0 0 200 200" class="gauge">
+                            <!-- Background arc -->
+                            <path d="M 30 170 A 80 80 0 1 1 170 170" 
+                                  fill="none" 
+                                  stroke="#e0e0e0" 
+                                  stroke-width="20"
+                                  stroke-linecap="round"/>
+                            
+                            <!-- Progress arc -->
+                            <path id="progress-arc" 
+                                  d="M 30 170 A 80 80 0 0 1 100 30" 
+                                  fill="none" 
+                                  stroke="#667eea" 
+                                  stroke-width="20"
+                                  stroke-linecap="round"/>
+                            
+                            <!-- Center circle -->
+                            <circle cx="100" cy="100" r="60" fill="#f8f9fa"/>
+                            
+                            <!-- Angle display -->
+                            <text id="angle-display" 
+                                  x="100" 
+                                  y="95" 
+                                  text-anchor="middle" 
+                                  font-size="32" 
+                                  font-weight="bold" 
+                                  fill="#667eea">90°</text>
+                            
+                            <text x="100" 
+                                  y="115" 
+                                  text-anchor="middle" 
+                                  font-size="12" 
+                                  fill="#6c757d">Angle</text>
+                            
+                            <!-- Draggable knob -->
+                            <circle id="knob" 
+                                    cx="100" 
+                                    cy="30" 
+                                    r="12" 
+                                    fill="#667eea" 
+                                    stroke="white" 
+                                    stroke-width="3"
+                                    style="cursor: pointer; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));"/>
+                        </svg>
+                    </div>
+                    
+                    <div class="angle-input">
+                        <label for="angle-slider">Set Angle (0° - 180°):</label>
+                        <div class="slider-container">
+                            <input type="range" 
+                                   id="angle-slider" 
+                                   min="0" 
+                                   max="180" 
+                                   value="90" 
+                                   step="1">
+                            <span id="slider-value">90°</span>
+                        </div>
+                    </div>
+                    
+                    <div class="preset-angles">
+                        <button onclick="setServoAngle(0)">0°</button>
+                        <button onclick="setServoAngle(45)">45°</button>
+                        <button onclick="setServoAngle(90)">90°</button>
+                        <button onclick="setServoAngle(135)">135°</button>
+                        <button onclick="setServoAngle(180)">180°</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Time Display Section -->
+            <div class="card">
+                <h2>📡 Received Messages</h2>
+                <div id="messages">
+                    <p class="no-data">Waiting for ESP32 data...</p>
+                </div>
+            </div>
+
+            <!-- Interval Control Section -->
+            <div class="card">
+                <h2>⏱️ Update Interval Control</h2>
+                <p>Current interval: <span id="current-interval">5</span> seconds</p>
+                <div class="interval-controls">
+                    <button onclick="changeInterval(1)">1 sec</button>
+                    <button onclick="changeInterval(3)">3 sec</button>
+                    <button onclick="changeInterval(5)">5 sec</button>
+                    <button onclick="changeInterval(10)">10 sec</button>
+                    <button onclick="changeInterval(30)">30 sec</button>
+                </div>
+            </div>
+
+            <!-- Status Section -->
+            <div class="card">
+                <h2>📊 Status</h2>
+                <div id="status">
+                    <p>Ready to receive data</p>
+                </div>
             </div>
         </div>
 
-        <div class="card">
-            <h2>⏱️ Update Interval Control</h2>
-            <p>Current interval: <span id="current-interval">5</span> seconds</p>
-            <div class="interval-controls">
-                <button onclick="changeInterval(1)">1 sec</button>
-                <button onclick="changeInterval(3)">3 sec</button>
-                <button onclick="changeInterval(5)">5 sec</button>
-                <button onclick="changeInterval(10)">10 sec</button>
-                <button onclick="changeInterval(30)">30 sec</button>
-            </div>
-            <div class="custom-interval">
-                <input type="number" id="custom-interval" min="1" max="300" placeholder="Custom">
-                <button onclick="changeCustomInterval()">Set Custom</button>
-            </div>
-        </div>
-
-        <div class="card">
-            <h2>📊 Status</h2>
-            <div id="status">
-                <p>Ready to receive data</p>
-            </div>
-        </div>
-
+        <!-- Console Log Section -->
         <div class="card">
             <h2>📝 Console Log</h2>
             <div id="console">

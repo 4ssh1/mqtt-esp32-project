@@ -1,9 +1,10 @@
 #include <WiFi.h>
 #include <PubSubClient.h>
 #include <time.h>
+#include <ESP32Servo.h>
 
 // WiFi credentials - CHANGE THESE
-const char* ssid = "The Garage 5G";
+const char* ssid = "The Garage 2.4G";
 const char* password = "63219623082168309";
 
 // MQTT Broker settings
@@ -13,10 +14,17 @@ const int mqtt_port = 1883;
 // MQTT Topics
 const char* topic_time = "esp32/time";
 const char* topic_interval = "esp32/interval";
+const char* topic_servo = "esp32/servo";           // NEW: Servo control topic
+const char* topic_servo_feedback = "esp32/servo/feedback";  // NEW: Servo feedback
+
+// Servo settings
+#define SERVO_PIN 18
+Servo myServo;
+int currentAngle = 90;  // Start at center position
 
 // NTP Server for time
 const char* ntpServer = "pool.ntp.org";
-const long gmtOffset_sec = 0;          // Change for your timezone (e.g., 3600 for GMT+1)
+const long gmtOffset_sec = 0;
 const int daylightOffset_sec = 0;
 
 WiFiClient espClient;
@@ -29,8 +37,14 @@ void setup() {
   Serial.begin(115200);
   
   Serial.println("\n\n=================================");
-  Serial.println("ESP32 MQTT Time Sender");
+  Serial.println("ESP32 MQTT Servo Controller");
   Serial.println("=================================\n");
+  
+  // Initialize Servo
+  myServo.attach(SERVO_PIN);
+  myServo.write(currentAngle);
+  Serial.print("🎛️  Servo initialized at angle: ");
+  Serial.println(currentAngle);
   
   // Connect to WiFi
   setup_wifi();
@@ -85,10 +99,28 @@ void callback(char* topic, byte* payload, unsigned int length) {
   if (String(topic) == topic_interval) {
     int newInterval = message.toInt();
     if (newInterval > 0 && newInterval <= 300) {
-      interval = newInterval * 1000;  // Convert to milliseconds
+      interval = newInterval * 1000;
       Serial.print("⏱️  Interval changed to: ");
       Serial.print(newInterval);
       Serial.println(" seconds");
+    }
+  }
+  
+  // NEW: Handle servo control message
+  if (String(topic) == topic_servo) {
+    int angle = message.toInt();
+    if (angle >= 0 && angle <= 180) {
+      currentAngle = angle;
+      myServo.write(currentAngle);
+      Serial.print("🎛️  Servo moved to angle: ");
+      Serial.print(currentAngle);
+      Serial.println("°");
+      
+      // Send feedback
+      String feedback = String(currentAngle);
+      client.publish(topic_servo_feedback, feedback.c_str());
+    } else {
+      Serial.println("❌ Invalid angle! Must be 0-180");
     }
   }
 }
@@ -97,17 +129,23 @@ void reconnect() {
   while (!client.connected()) {
     Serial.print("Connecting to MQTT broker...");
     
-    // Create unique client ID
     String clientId = "ESP32Client-";
     clientId += String(random(0xffff), HEX);
     
     if (client.connect(clientId.c_str())) {
       Serial.println(" ✅ Connected!");
       
-      // Subscribe to interval topic
+      // Subscribe to topics
       client.subscribe(topic_interval);
+      client.subscribe(topic_servo);  // NEW: Subscribe to servo topic
       Serial.print("📡 Subscribed to: ");
-      Serial.println(topic_interval);
+      Serial.print(topic_interval);
+      Serial.print(" & ");
+      Serial.println(topic_servo);
+      
+      // Send initial servo position
+      String feedback = String(currentAngle);
+      client.publish(topic_servo_feedback, feedback.c_str());
     } else {
       Serial.print(" ❌ Failed, rc=");
       Serial.print(client.state());
@@ -130,7 +168,6 @@ String getFormattedTime() {
 }
 
 void loop() {
-  // Reconnect if connection lost
   if (!client.connected()) {
     reconnect();
   }
@@ -147,7 +184,6 @@ void loop() {
     Serial.print("📤 Sending time: ");
     Serial.println(currentTime);
     
-    // Publish to MQTT
     if (client.publish(topic_time, currentTime.c_str())) {
       Serial.println("✅ Published successfully");
     } else {
@@ -156,6 +192,9 @@ void loop() {
     
     Serial.print("Next update in ");
     Serial.print(interval / 1000);
-    Serial.println(" seconds\n");
+    Serial.println(" seconds");
+    Serial.print("Current servo angle: ");
+    Serial.print(currentAngle);
+    Serial.println("°\n");
   }
 }
