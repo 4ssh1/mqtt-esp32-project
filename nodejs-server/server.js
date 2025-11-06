@@ -11,10 +11,11 @@ const io = socketIo(server);
 // Configuration
 const PORT = 3000;
 const MQTT_BROKER = 'mqtt://broker.hivemq.com';
-const MQTT_TOPIC_TIME = 'esp32/time';
-const MQTT_TOPIC_INTERVAL = 'esp32/interval';
 const MQTT_TOPIC_SERVO = 'esp32/servo';
 const MQTT_TOPIC_SERVO_FEEDBACK = 'esp32/servo/feedback';
+const MQTT_TOPIC_SENSOR_DATA = 'esp32/sensors';
+const MQTT_TOPIC_LCD_MODE = 'esp32/lcd/mode';
+const MQTT_TOPIC_LCD_FEEDBACK = 'esp32/lcd/feedback';
 
 // Middleware
 app.use(express.static('public'));
@@ -28,12 +29,14 @@ mqttClient.on('connect', () => {
     console.log('✅ Connected to MQTT Broker:', MQTT_BROKER);
     
     // Subscribe to topics
-    mqttClient.subscribe(MQTT_TOPIC_TIME, (err) => {
-        if (!err) console.log(`📡 Subscribed to: ${MQTT_TOPIC_TIME}`);
-    });
-    
-    mqttClient.subscribe(MQTT_TOPIC_SERVO_FEEDBACK, (err) => {
-        if (!err) console.log(`📡 Subscribed to: ${MQTT_TOPIC_SERVO_FEEDBACK}`);
+    mqttClient.subscribe([
+        MQTT_TOPIC_SERVO_FEEDBACK,
+        MQTT_TOPIC_SENSOR_DATA,
+        MQTT_TOPIC_LCD_FEEDBACK
+    ], (err) => {
+        if (!err) {
+            console.log('📡 Subscribed to all topics');
+        }
     });
 });
 
@@ -41,16 +44,34 @@ mqttClient.on('message', (topic, message) => {
     const msg = message.toString();
     console.log(`📩 Received from ${topic}: ${msg}`);
     
-    // Handle different topics
-    if (topic === MQTT_TOPIC_TIME) {
-        io.emit('mqtt-message', {
-            topic: topic,
-            message: msg,
-            timestamp: new Date().toLocaleString()
-        });
-    } else if (topic === MQTT_TOPIC_SERVO_FEEDBACK) {
+    // Handle servo feedback
+    if (topic === MQTT_TOPIC_SERVO_FEEDBACK) {
         io.emit('servo-feedback', {
             angle: parseInt(msg),
+            timestamp: new Date().toLocaleString()
+        });
+    }
+    
+    // Handle sensor data
+    if (topic === MQTT_TOPIC_SENSOR_DATA) {
+        try {
+            const sensorData = JSON.parse(msg);
+            io.emit('sensor-data', {
+                temperature: sensorData.temperature,
+                humidity: sensorData.humidity,
+                pressure: sensorData.pressure,
+                servo: sensorData.servo,
+                timestamp: new Date().toLocaleString()
+            });
+        } catch (e) {
+            console.error('Error parsing sensor data:', e);
+        }
+    }
+    
+    // Handle LCD feedback
+    if (topic === MQTT_TOPIC_LCD_FEEDBACK) {
+        io.emit('lcd-feedback', {
+            mode: msg,
             timestamp: new Date().toLocaleString()
         });
     }
@@ -69,18 +90,18 @@ app.get('/', (req, res) => {
 io.on('connection', (socket) => {
     console.log('🔌 Client connected:', socket.id);
     
-    // Handle interval change
-    socket.on('change-interval', (interval) => {
-        console.log(`⏱️  Changing interval to: ${interval} seconds`);
-        mqttClient.publish(MQTT_TOPIC_INTERVAL, interval.toString());
-        io.emit('status-update', `Interval changed to ${interval} seconds`);
-    });
-    
     // Handle servo control
     socket.on('control-servo', (angle) => {
         console.log(`🎛️  Moving servo to: ${angle}°`);
         mqttClient.publish(MQTT_TOPIC_SERVO, angle.toString());
         io.emit('status-update', `Servo moving to ${angle}°`);
+    });
+    
+    // Handle LCD mode change
+    socket.on('change-lcd-mode', (mode) => {
+        console.log(`📺 Changing LCD mode to: ${mode}`);
+        mqttClient.publish(MQTT_TOPIC_LCD_MODE, mode);
+        io.emit('status-update', `LCD mode changed to ${mode}`);
     });
     
     socket.on('disconnect', () => {

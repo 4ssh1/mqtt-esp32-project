@@ -1,14 +1,161 @@
 const socket = io();
 
-let messageCount = 0;
 let currentServoAngle = 90;
 let isDragging = false;
+let currentLCDMode = 'all';
 
-// Initialize servo controls
+// Chart data
+let temperatureData = [];
+let humidityData = [];
+let timeLabels = [];
+let dataChart;
+
+// Initialize everything
 document.addEventListener('DOMContentLoaded', () => {
     initializeCircularSlider();
     initializeLinearSlider();
+    initializeChart();
     updateServoDisplay(90);
+});
+
+// Initialize Chart.js
+function initializeChart() {
+    const ctx = document.getElementById('dataChart').getContext('2d');
+    dataChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: timeLabels,
+            datasets: [
+                {
+                    label: 'Temperature (°C)',
+                    data: temperatureData,
+                    borderColor: '#e74c3c',
+                    backgroundColor: 'rgba(231, 76, 60, 0.1)',
+                    tension: 0.4,
+                    yAxisID: 'y'
+                },
+                {
+                    label: 'Humidity (%)',
+                    data: humidityData,
+                    borderColor: '#3498db',
+                    backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                    tension: 0.4,
+                    yAxisID: 'y1'
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: {
+                mode: 'index',
+                intersect: false,
+            },
+            scales: {
+                y: {
+                    type: 'linear',
+                    display: true,
+                    position: 'left',
+                    title: {
+                        display: true,
+                        text: 'Temperature (°C)'
+                    }
+                },
+                y1: {
+                    type: 'linear',
+                    display: true,
+                    position: 'right',
+                    title: {
+                        display: true,
+                        text: 'Humidity (%)'
+                    },
+                    grid: {
+                        drawOnChartArea: false,
+                    }
+                }
+            }
+        }
+    });
+}
+
+// Update chart with new data
+function updateChart(temp, humidity) {
+    const time = new Date().toLocaleTimeString();
+    
+    timeLabels.push(time);
+    temperatureData.push(temp);
+    humidityData.push(humidity);
+    
+    // Keep only last 20 data points
+    if (timeLabels.length > 20) {
+        timeLabels.shift();
+        temperatureData.shift();
+        humidityData.shift();
+    }
+    
+    dataChart.update();
+}
+
+// Handle sensor data from ESP32
+socket.on('sensor-data', (data) => {
+    // Update sensor values
+    document.getElementById('temperature-value').textContent = data.temperature.toFixed(1) + ' °C';
+    document.getElementById('humidity-value').textContent = data.humidity.toFixed(1) + ' %';
+    document.getElementById('pressure-value').textContent = data.pressure.toFixed(1) + ' hPa';
+    document.getElementById('sensor-timestamp').textContent = data.timestamp;
+    
+    // Update chart
+    updateChart(data.temperature, data.humidity);
+    
+    // Update LCD preview based on current mode
+    updateLCDPreview(data);
+    
+    addLog(`📊 Sensor update: ${data.temperature.toFixed(1)}°C, ${data.humidity.toFixed(1)}%`);
+});
+
+// Update LCD preview
+function updateLCDPreview(data) {
+    const line1 = document.getElementById('lcd-line-1');
+    const line2 = document.getElementById('lcd-line-2');
+    
+    switch(currentLCDMode) {
+        case 'temperature':
+            line1.textContent = 'Temperature';
+            line2.textContent = data.temperature.toFixed(1) + ' °C';
+            break;
+        case 'humidity':
+            line1.textContent = 'Humidity';
+            line2.textContent = data.humidity.toFixed(1) + ' %';
+            break;
+        case 'servo':
+            line1.textContent = 'Servo Angle';
+            line2.textContent = currentServoAngle + ' °';
+            break;
+        case 'all':
+            line1.textContent = 'T:' + data.temperature.toFixed(1) + '°C H:' + data.humidity.toFixed(0) + '%';
+            line2.textContent = 'Servo: ' + currentServoAngle + '°';
+            break;
+    }
+}
+
+// LCD Mode Control
+function changeLCDMode(mode) {
+    currentLCDMode = mode;
+    socket.emit('change-lcd-mode', mode);
+    
+    // Update active button
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    event.target.classList.add('active');
+    
+    addLog(`📺 LCD mode changed to: ${mode}`);
+}
+
+// Handle LCD feedback
+socket.on('lcd-feedback', (data) => {
+    document.getElementById('current-lcd-mode').textContent = data.mode;
+    addLog(`✅ LCD confirmed: ${data.mode}`);
 });
 
 // Circular slider (gauge) control
@@ -30,63 +177,12 @@ function initializeCircularSlider() {
         const deltaY = clientY - centerY;
         
         let angle = Math.atan2(deltaY, deltaX) * (180 / Math.PI);
-        angle = angle + 90; // Adjust so 0° is at top
+        angle = angle + 90;
         
         if (angle < 0) angle += 360;
-        
-        // Map 0-360 to 0-180 (half circle)
-        if (angle > 180) {
-            return 0; // Wrap around
-        }
+        if (angle > 180) return 0;
         
         return Math.round(angle);
-    };
-    
-    const updateKnobPosition = (angle) => {
-        const radius = 80;
-        const centerX = 100;
-        const centerY = 100;
-        
-        // Convert angle to radians, -90 to start from top
-        const rad = ((angle - 90) * Math.PI) / 180;
-        
-        const x = centerX + radius * Math.cos(rad);
-        const y = centerY + radius * Math.sin(rad);
-        
-        knob.setAttribute('cx', x);
-        knob.setAttribute('cy', y);
-        
-        updateProgressArc(angle);
-    };
-    
-    const updateProgressArc = (angle) => {
-        const progressArc = document.getElementById('progress-arc');
-        const radius = 80;
-        const centerX = 100;
-        const centerY = 100;
-        
-        const startAngle = -90; // Start from top
-        const endAngle = startAngle + angle;
-        
-        const start = polarToCartesian(centerX, centerY, radius, endAngle);
-        const end = polarToCartesian(centerX, centerY, radius, startAngle);
-        
-        const largeArcFlag = angle > 180 ? 1 : 0;
-        
-        const d = [
-            'M', start.x, start.y,
-            'A', radius, radius, 0, largeArcFlag, 0, end.x, end.y
-        ].join(' ');
-        
-        progressArc.setAttribute('d', d);
-    };
-    
-    const polarToCartesian = (centerX, centerY, radius, angleInDegrees) => {
-        const angleInRadians = (angleInDegrees * Math.PI) / 180.0;
-        return {
-            x: centerX + (radius * Math.cos(angleInRadians)),
-            y: centerY + (radius * Math.sin(angleInRadians))
-        };
     };
     
     const handleMove = (e) => {
@@ -108,7 +204,6 @@ function initializeCircularSlider() {
     document.addEventListener('mouseup', () => { isDragging = false; });
     document.addEventListener('touchend', () => { isDragging = false; });
     
-    // Initialize position
     updateKnobPosition(90);
 }
 
@@ -129,20 +224,17 @@ function initializeLinearSlider() {
     });
 }
 
-// Update all servo displays
+// Update servo display
 function updateServoDisplay(angle) {
     currentServoAngle = angle;
     
-    // Update angle display in gauge
     const angleDisplay = document.getElementById('angle-display');
     angleDisplay.textContent = angle + '°';
     
-    // Update slider
     const slider = document.getElementById('angle-slider');
     slider.value = angle;
     document.getElementById('slider-value').textContent = angle + '°';
     
-    // Update knob position
     updateKnobPosition(angle);
 }
 
@@ -192,7 +284,7 @@ function polarToCartesian(centerX, centerY, radius, angleInDegrees) {
     };
 }
 
-// Servo control functions
+// Servo control
 function setServoAngle(angle) {
     angle = Math.max(0, Math.min(180, angle));
     updateServoDisplay(angle);
@@ -201,39 +293,13 @@ function setServoAngle(angle) {
 
 function controlServo(angle) {
     socket.emit('control-servo', angle);
-    addLog(`🎛️ Sending servo command: ${angle}°`);
+    addLog(`🎛️ Servo command sent: ${angle}°`);
 }
 
-// Handle servo feedback from ESP32
+// Handle servo feedback
 socket.on('servo-feedback', (data) => {
-    addLog(`✅ Servo confirmed at: ${data.angle}°`);
     updateServoDisplay(data.angle);
-});
-
-// Handle incoming MQTT time messages
-socket.on('mqtt-message', (data) => {
-    messageCount++;
-    
-    const noData = document.querySelector('.no-data');
-    if (noData) {
-        noData.remove();
-    }
-    
-    const messagesDiv = document.getElementById('messages');
-    const messageElement = document.createElement('div');
-    messageElement.className = 'message-item';
-    messageElement.innerHTML = `
-        <div class="message-time">⏰ ${data.message}</div>
-        <div class="message-timestamp">Received at: ${data.timestamp}</div>
-    `;
-    
-    messagesDiv.insertBefore(messageElement, messagesDiv.firstChild);
-    
-    while (messagesDiv.children.length > 10) {
-        messagesDiv.removeChild(messagesDiv.lastChild);
-    }
-    
-    addLog(`Message #${messageCount}: ${data.message}`);
+    addLog(`✅ Servo confirmed at: ${data.angle}°`);
 });
 
 // Handle status updates
@@ -242,13 +308,6 @@ socket.on('status-update', (status) => {
     statusDiv.innerHTML = `<p>✅ ${status}</p>`;
     addLog(status);
 });
-
-// Change interval function
-function changeInterval(seconds) {
-    socket.emit('change-interval', seconds);
-    document.getElementById('current-interval').textContent = seconds;
-    addLog(`⏱️ Interval changed to: ${seconds} seconds`);
-}
 
 // Add log entry
 function addLog(message) {
@@ -260,7 +319,7 @@ function addLog(message) {
     
     consoleDiv.insertBefore(logEntry, consoleDiv.firstChild);
     
-    while (consoleDiv.children.length > 20) {
+    while (consoleDiv.children.length > 30) {
         consoleDiv.removeChild(consoleDiv.lastChild);
     }
 }
@@ -268,11 +327,13 @@ function addLog(message) {
 // Connection status
 socket.on('connect', () => {
     addLog('✅ Connected to server');
+    document.getElementById('status').innerHTML = '<p>✅ Connected to ESP32</p>';
 });
 
 socket.on('disconnect', () => {
     addLog('❌ Disconnected from server');
+    document.getElementById('status').innerHTML = '<p>❌ Disconnected from ESP32</p>';
 });
 
 // Initialize
-addLog('🎛️ Servo Dashboard initialized. Waiting for ESP32...');
+addLog('🌡️ Environmental Dashboard initialized...');

@@ -3,28 +3,87 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ESP32 MQTT Servo Dashboard</title>
+    <title>ESP32 Environmental Dashboard</title>
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
     <div class="container">
-        <h1>🎛️ ESP32 MQTT Servo Dashboard</h1>
+        <h1>🌡️ ESP32 Environmental Control Dashboard</h1>
         
         <div class="dashboard-grid">
-            <!-- Servo Control Section -->
+            <!-- Sensor Readings Card -->
+            <div class="card sensor-card">
+                <h2>📊 Sensor Readings (BME280)</h2>
+                <div class="sensor-readings">
+                    <div class="sensor-item temp">
+                        <div class="sensor-icon">🌡️</div>
+                        <div class="sensor-info">
+                            <div class="sensor-label">Temperature</div>
+                            <div class="sensor-value" id="temperature-value">-- °C</div>
+                        </div>
+                    </div>
+                    
+                    <div class="sensor-item humidity">
+                        <div class="sensor-icon">💧</div>
+                        <div class="sensor-info">
+                            <div class="sensor-label">Humidity</div>
+                            <div class="sensor-value" id="humidity-value">-- %</div>
+                        </div>
+                    </div>
+                    
+                    <div class="sensor-item pressure">
+                        <div class="sensor-icon">🌪️</div>
+                        <div class="sensor-info">
+                            <div class="sensor-label">Pressure</div>
+                            <div class="sensor-value" id="pressure-value">-- hPa</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="last-update">
+                    Last update: <span id="sensor-timestamp">Never</span>
+                </div>
+            </div>
+
+            <!-- LCD Display Control Card -->
+            <div class="card lcd-card">
+                <h2>📺 LCD Display Control</h2>
+                <div class="lcd-preview">
+                    <div class="lcd-screen">
+                        <div class="lcd-line" id="lcd-line-1">LCD Display</div>
+                        <div class="lcd-line" id="lcd-line-2">Initializing...</div>
+                    </div>
+                </div>
+                <div class="lcd-mode-info">
+                    Current Mode: <span id="current-lcd-mode">All Data</span>
+                </div>
+                <div class="lcd-controls">
+                    <button onclick="changeLCDMode('temperature')" class="mode-btn">
+                        🌡️ Temperature
+                    </button>
+                    <button onclick="changeLCDMode('humidity')" class="mode-btn">
+                        💧 Humidity
+                    </button>
+                    <button onclick="changeLCDMode('servo')" class="mode-btn">
+                        🎛️ Servo Angle
+                    </button>
+                    <button onclick="changeLCDMode('all')" class="mode-btn active">
+                        📊 All Data
+                    </button>
+                </div>
+            </div>
+
+            <!-- Servo Control Card -->
             <div class="card servo-card">
                 <h2>🎚️ Servo Motor Control</h2>
                 <div class="servo-control">
                     <div class="circular-slider">
                         <svg viewBox="0 0 200 200" class="gauge">
-                            <!-- Background arc -->
                             <path d="M 30 170 A 80 80 0 1 1 170 170" 
                                   fill="none" 
                                   stroke="#e0e0e0" 
                                   stroke-width="20"
                                   stroke-linecap="round"/>
                             
-                            <!-- Progress arc -->
                             <path id="progress-arc" 
                                   d="M 30 170 A 80 80 0 0 1 100 30" 
                                   fill="none" 
@@ -32,10 +91,8 @@
                                   stroke-width="20"
                                   stroke-linecap="round"/>
                             
-                            <!-- Center circle -->
                             <circle cx="100" cy="100" r="60" fill="#f8f9fa"/>
                             
-                            <!-- Angle display -->
                             <text id="angle-display" 
                                   x="100" 
                                   y="95" 
@@ -50,7 +107,6 @@
                                   font-size="12" 
                                   fill="#6c757d">Angle</text>
                             
-                            <!-- Draggable knob -->
                             <circle id="knob" 
                                     cx="100" 
                                     cy="30" 
@@ -85,39 +141,24 @@
                 </div>
             </div>
 
-            <!-- Time Display Section -->
+            <!-- Status Card -->
             <div class="card">
-                <h2>📡 Received Messages</h2>
-                <div id="messages">
-                    <p class="no-data">Waiting for ESP32 data...</p>
-                </div>
-            </div>
-
-            <!-- Interval Control Section -->
-            <div class="card">
-                <h2>⏱️ Update Interval Control</h2>
-                <p>Current interval: <span id="current-interval">5</span> seconds</p>
-                <div class="interval-controls">
-                    <button onclick="changeInterval(1)">1 sec</button>
-                    <button onclick="changeInterval(3)">3 sec</button>
-                    <button onclick="changeInterval(5)">5 sec</button>
-                    <button onclick="changeInterval(10)">10 sec</button>
-                    <button onclick="changeInterval(30)">30 sec</button>
-                </div>
-            </div>
-
-            <!-- Status Section -->
-            <div class="card">
-                <h2>📊 Status</h2>
+                <h2>📊 System Status</h2>
                 <div id="status">
-                    <p>Ready to receive data</p>
+                    <p>Connecting to ESP32...</p>
                 </div>
             </div>
         </div>
 
-        <!-- Console Log Section -->
+        <!-- Data History Chart -->
         <div class="card">
-            <h2>📝 Console Log</h2>
+            <h2>📈 Temperature & Humidity History</h2>
+            <canvas id="dataChart"></canvas>
+        </div>
+
+        <!-- Console Log -->
+        <div class="card">
+            <h2>📝 System Log</h2>
             <div id="console">
                 <p class="log-entry">System initialized...</p>
             </div>
@@ -125,6 +166,7 @@
     </div>
 
     <script src="/socket.io/socket.io.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="/script.js"></script>
 </body>
 </html>
