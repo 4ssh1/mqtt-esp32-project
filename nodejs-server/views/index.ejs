@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 MQTT Dashboard</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>🌐 ESP32 MQTT Dashboard</h1>
+        
+        <div class="card">
+            <h2>📡 Received Messages</h2>
+            <div id="messages">
+                <p class="no-data">Waiting for ESP32 data...</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>⏱️ Update Interval Control</h2>
+            <p>Current interval: <span id="current-interval">5</span> seconds</p>
+            <div class="interval-controls">
+                <button onclick="changeInterval(1)">1 sec</button>
+                <button onclick="changeInterval(3)">3 sec</button>
+                <button onclick="changeInterval(5)">5 sec</button>
+                <button onclick="changeInterval(10)">10 sec</button>
+                <button onclick="changeInterval(30)">30 sec</button>
+            </div>
+            <div class="custom-interval">
+                <input type="number" id="custom-interval" min="1" max="300" placeholder="Custom">
+                <button onclick="changeCustomInterval()">Set Custom</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>📊 Status</h2>
+            <div id="status">
+                <p>Ready to receive data</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>📝 Console Log</h2>
+            <div id="console">
+                <p class="log-entry">System initialized...</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/script.js"></script>
+</body>
+</html>
